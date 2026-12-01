@@ -277,15 +277,16 @@
   (let [raw (storefront-request-qty-raw req)]
     (if (or (nil? raw) (= raw ""))
       nil
-      (let [n (str-to-num raw)]
-        (if (or (nil? n) (< n 1)) nil n)))))
+      (str-to-num raw))))
 
 (defn storefront-cart-set-qty [conn sku qty]
   (do
     (if (or (nil? sku) (= sku "") (nil? qty))
       nil
-      (let [stock (storefront-product-stock-n conn sku)]
-        (mariadb-query conn (str "UPDATE shop_cart SET qty=" (storefront-clamp-qty qty stock) " WHERE sku='" sku "'"))))
+      (if (< qty 1)
+        (mariadb-query conn (str "DELETE FROM shop_cart WHERE sku='" sku "'"))
+        (let [stock (storefront-product-stock-n conn sku)]
+          (mariadb-query conn (str "UPDATE shop_cart SET qty=" (storefront-clamp-qty qty stock) " WHERE sku='" sku "'")))))
     (storefront-cart-rows conn)))
 
 (defn storefront-cart-qty-handler [req]
