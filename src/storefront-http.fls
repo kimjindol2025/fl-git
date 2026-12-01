@@ -25,6 +25,19 @@
         nil
         (get (get rows 0) "price")))))
 
+(defn storefront-product-stock-n [conn sku]
+  (if (or (nil? sku) (= sku ""))
+    nil
+    (let [rows (mariadb-query conn (str "SELECT stock FROM shop_products WHERE sku='" sku "'"))]
+      (if (or (nil? rows) (= (count rows) 0))
+        nil
+        (str-to-num (get (get rows 0) "stock"))))))
+
+(defn storefront-clamp-qty [qty stock]
+  (if (or (nil? qty) (nil? stock))
+    qty
+    (if (> qty stock) stock qty)))
+
 (defn storefront-line-total [price qty]
   (if (or (nil? price) (nil? qty) (= price "") (= qty ""))
     nil
@@ -177,10 +190,11 @@
     (storefront-ensure-cart-table conn)
     (if (or (nil? sku) (= sku "") (nil? qty))
       nil
-      (let [rows (storefront-cart-rows-for-sku conn sku)]
+      (let [stock (storefront-product-stock-n conn sku)
+            rows (storefront-cart-rows-for-sku conn sku)]
         (if (or (nil? rows) (= (count rows) 0))
-          (mariadb-exec conn (str "INSERT INTO shop_cart (id, sku, qty) VALUES (1, '" sku "', 1)"))
-          (mariadb-query conn (str "UPDATE shop_cart SET qty=" (+ (storefront-qty-of (get rows 0)) qty) " WHERE sku='" sku "'")))))
+          (mariadb-exec conn (str "INSERT INTO shop_cart (id, sku, qty) VALUES (1, '" sku "', " (storefront-clamp-qty 1 stock) ")"))
+          (mariadb-query conn (str "UPDATE shop_cart SET qty=" (storefront-clamp-qty (+ (storefront-qty-of (get rows 0)) qty) stock) " WHERE sku='" sku "'")))))
     (storefront-cart-rows conn)))
 
 (defn storefront-request-qty [req]
@@ -261,7 +275,8 @@
   (do
     (if (or (nil? sku) (= sku "") (nil? qty))
       nil
-      (mariadb-query conn (str "UPDATE shop_cart SET qty=" qty " WHERE sku='" sku "'")))
+      (let [stock (storefront-product-stock-n conn sku)]
+        (mariadb-query conn (str "UPDATE shop_cart SET qty=" (storefront-clamp-qty qty stock) " WHERE sku='" sku "'"))))
     (storefront-cart-rows conn)))
 
 (defn storefront-cart-qty-handler [req]
