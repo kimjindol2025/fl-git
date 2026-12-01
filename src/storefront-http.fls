@@ -458,9 +458,10 @@
 
 (defn storefront-orders-cancel-handler [req]
   (let [conn (storefront-db)
-        rows (storefront-cancel-order conn (storefront-request-order-id req))]
+        id (storefront-request-order-id req)]
+    (storefront-cancel-order conn id)
     (mariadb-close conn)
-    (server-html (storefront-orders-page rows))))
+    (server-header (server-html "" 303) "Location" "/orders")))
 
 (fl-http-route "GET" "/" storefront-catalog-handler)
 (fl-http-route "GET" "/index.html" storefront-catalog-handler)
