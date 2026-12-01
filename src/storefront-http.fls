@@ -78,15 +78,20 @@
 (defn storefront-product-rows [conn]
   (storefront-product-rows-from conn 1 []))
 
-(defn storefront-nav []
-  (str "<nav><a href=\"/\">Shop</a> <a href=\"/cart\">Cart</a> <a href=\"/orders\">Orders</a></nav>"))
+(defn storefront-nav-class [href current]
+  (if (= href current)
+    " class=\"current\""
+    ""))
+
+(defn storefront-nav [current]
+  (str "<nav><a href=\"/\"" (storefront-nav-class "/" current) ">Shop</a> <a href=\"/cart\"" (storefront-nav-class "/cart" current) ">Cart</a> <a href=\"/orders\"" (storefront-nav-class "/orders" current) ">Orders</a></nav>"))
 
 (defn storefront-catalog-html [conn]
   (let [rows (storefront-product-rows conn)
         body (storefront-rows-html conn rows 0 "")]
     (str "<!doctype html><html><head><meta charset=\"utf-8\">"
          "<title>Shop</title></head><body>"
-         (storefront-nav)
+         (storefront-nav "/")
          "<h1>Shop</h1>"
          "<table id=\"shop-products\">"
          "<thead><tr><th>SKU</th><th>Name</th><th>Price</th><th>Stock</th></tr></thead>"
@@ -159,7 +164,7 @@
 (defn storefront-cart-page [conn rows]
   (str "<!doctype html><html><head><meta charset=\"utf-8\">"
        "<title>Cart</title></head><body>"
-       (storefront-nav)
+       (storefront-nav "/cart")
        "<h1>Cart</h1>"
        (storefront-cart-empty-html rows)
        "<table id=\"shop-cart\">"
@@ -408,7 +413,7 @@
 (defn storefront-orders-page [rows]
   (str "<!doctype html><html><head><meta charset=\"utf-8\">"
        "<title>Orders</title></head><body>"
-       (storefront-nav)
+       (storefront-nav "/orders")
        "<h1>Orders</h1>"
        "<table id=\"shop-orders\">"
        "<thead><tr><th>ID</th><th>SKU</th><th>Qty</th><th>Total</th><th>Status</th></tr></thead>"
