@@ -177,6 +177,7 @@
         (storefront-ensure-orders-table conn)
         (storefront-pay-insert conn)
         (mariadb-query conn "UPDATE shop_products SET stock=9 WHERE id=1")
+        (mariadb-query conn "DELETE FROM shop_cart WHERE sku='SKU-1'")
         (let [order (storefront-paid-order conn)
               stocks (mariadb-query conn "SELECT stock FROM shop_products WHERE id=1")
               stock (get stocks 0)]
