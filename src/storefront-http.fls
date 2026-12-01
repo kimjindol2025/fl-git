@@ -129,14 +129,24 @@
   (let [raw (get row "qty")]
     (if (nil? raw) 0 (str-to-num raw))))
 
-(defn storefront-cart-add-sku1 [conn qty]
+(defn storefront-cart-rows-for-sku [conn sku]
+  (if (or (nil? sku) (= sku ""))
+    []
+    (let [rows (mariadb-query conn (str "SELECT id, sku, qty FROM shop_cart WHERE sku='" sku "'"))]
+      (if (or (nil? rows) (= (count rows) 0) (nil? (get (get rows 0) "sku")))
+        []
+        rows))))
+
+(defn storefront-cart-add [conn sku qty]
   (do
     (storefront-ensure-cart-table conn)
-    (let [rows (storefront-cart-rows conn)]
-      (if (or (nil? rows) (= (count rows) 0))
-        (mariadb-exec conn "INSERT INTO shop_cart (id, sku, qty) VALUES (1, 'SKU-1', 1)")
-        (mariadb-query conn "UPDATE shop_cart SET qty=1 WHERE sku='SKU-1'"))
-      (storefront-cart-rows conn))))
+    (if (or (nil? sku) (= sku "") (nil? qty))
+      nil
+      (let [rows (storefront-cart-rows-for-sku conn sku)]
+        (if (or (nil? rows) (= (count rows) 0))
+          (mariadb-exec conn (str "INSERT INTO shop_cart (id, sku, qty) VALUES (1, '" sku "', 1)"))
+          (mariadb-query conn (str "UPDATE shop_cart SET qty=" (+ (storefront-qty-of (get rows 0)) qty) " WHERE sku='" sku "'")))))
+    (storefront-cart-rows conn)))
 
 (defn storefront-request-qty [req]
   (let [raw (server-req-query req "qty")]
@@ -156,12 +166,10 @@
     (server-html (storefront-cart-page rows))))
 
 (defn storefront-cart-add-handler [req]
-  (if (not (= (storefront-request-sku req) "SKU-1"))
-    (server-html "<!doctype html><html><body>unsupported sku</body></html>" 400)
-    (let [conn (storefront-db)
-          rows (storefront-cart-add-sku1 conn (storefront-request-qty req))]
-      (mariadb-close conn)
-      (server-html (storefront-cart-page rows)))))
+  (let [conn (storefront-db)
+        rows (storefront-cart-add conn (storefront-request-remove-sku req) (storefront-request-qty req))]
+    (mariadb-close conn)
+    (server-html (storefront-cart-page rows))))
 
 (defn storefront-request-remove-sku [req]
   (let [raw (server-req-query req "sku")]
