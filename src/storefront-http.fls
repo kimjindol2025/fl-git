@@ -148,6 +148,59 @@
           (mariadb-close conn)
           (server-html (storefront-pay-page order stock)))))))
 
+(defn storefront-order-row-html [row]
+  (str "<tr><td class=\"id\">"
+       (get row "id")
+       "</td><td class=\"sku\">"
+       (get row "sku")
+       "</td><td class=\"qty\">"
+       (get row "qty")
+       "</td><td class=\"total\">"
+       (get row "total")
+       "</td><td class=\"status\">"
+       (get row "status")
+       "</td></tr>"))
+
+(defn storefront-order-rows-html [rows index acc]
+  (if (>= index (count rows))
+    acc
+    (storefront-order-rows-html rows (+ index 1)
+                                (str acc (storefront-order-row-html (get rows index))))))
+
+(defn storefront-orders-page [rows]
+  (str "<!doctype html><html><head><meta charset=\"utf-8\">"
+       "<title>Orders</title></head><body>"
+       "<h1>Orders</h1>"
+       "<table id=\"shop-orders\">"
+       "<thead><tr><th>ID</th><th>SKU</th><th>Qty</th><th>Total</th><th>Status</th></tr></thead>"
+       "<tbody>" (storefront-order-rows-html rows 0 "") "</tbody></table>"
+       "</body></html>"))
+
+(defn storefront-order-rows [conn]
+  (let [rows (mariadb-query conn "SELECT id, sku, qty, total, status FROM shop_orders WHERE id=1")]
+    (if (or (nil? rows) (= (count rows) 0))
+      []
+      (if (nil? (get (get rows 0) "sku"))
+        []
+        rows))))
+
+(defn storefront-orders-handler [req]
+  (let [conn (storefront-db)
+        rows (storefront-order-rows conn)]
+    (mariadb-close conn)
+    (server-html (storefront-orders-page rows))))
+
+(defn storefront-cancel-order [conn]
+  (do
+    (mariadb-query conn "UPDATE shop_orders SET status='cancelled' WHERE id=1")
+    (storefront-order-rows conn)))
+
+(defn storefront-orders-cancel-handler [req]
+  (let [conn (storefront-db)
+        rows (storefront-cancel-order conn)]
+    (mariadb-close conn)
+    (server-html (storefront-orders-page rows))))
+
 (fl-http-route "GET" "/" storefront-catalog-handler)
 (fl-http-route "GET" "/index.html" storefront-catalog-handler)
 (fl-http-route "GET" "/cart" storefront-cart-list-handler)
@@ -155,6 +208,9 @@
 (fl-http-route "GET" "/cart/add" storefront-cart-add-handler)
 (fl-http-route "POST" "/pay" storefront-pay-handler)
 (fl-http-route "GET" "/pay" storefront-pay-handler)
+(fl-http-route "GET" "/orders" storefront-orders-handler)
+(fl-http-route "POST" "/orders/cancel" storefront-orders-cancel-handler)
+(fl-http-route "GET" "/orders/cancel" storefront-orders-cancel-handler)
 
 (define storefront-http-port-raw (env-get "FL_HTTP_PORT"))
 (define storefront-http-port
