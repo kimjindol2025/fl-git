@@ -17,6 +17,19 @@
         nil
         (get (get rows 0) "stock")))))
 
+(defn storefront-product-price [conn sku]
+  (if (or (nil? sku) (= sku ""))
+    nil
+    (let [rows (mariadb-query conn (str "SELECT price FROM shop_products WHERE sku='" sku "'"))]
+      (if (or (nil? rows) (= (count rows) 0))
+        nil
+        (get (get rows 0) "price")))))
+
+(defn storefront-line-total [price qty]
+  (if (or (nil? price) (nil? qty) (= price "") (= qty ""))
+    nil
+    (* (str-to-num price) (str-to-num qty))))
+
 (defn storefront-catalog-add-form [row]
   (str "<form method=\"POST\" action=\"/cart/add?sku=" (get row "sku") "&qty=1\"><button type=\"submit\">담기</button></form>"))
 
@@ -79,36 +92,41 @@
        "<input name=\"qty\" value=\"" (get row "qty") "\">"
        "<button type=\"submit\">변경</button></form>"))
 
-(defn storefront-cart-row-html [row]
+(defn storefront-cart-row-html [row price]
   (str "<tr><td class=\"sku\">"
        (get row "sku")
        "</td><td class=\"qty\">"
        (get row "qty")
+       "</td><td class=\"price\">"
+       price
+       "</td><td class=\"total\">"
+       (storefront-line-total price (get row "qty"))
        "</td><td class=\"qty-edit\">"
        (storefront-cart-qty-form row)
        "</td><td class=\"remove\">"
        (storefront-cart-remove-form row)
        "</td></tr>"))
 
-(defn storefront-cart-rows-html [rows index acc]
+(defn storefront-cart-rows-html [conn rows index acc]
   (if (>= index (count rows))
     acc
-    (storefront-cart-rows-html rows (+ index 1)
-                               (str acc (storefront-cart-row-html (get rows index))))))
+    (let [row (get rows index)]
+      (storefront-cart-rows-html conn rows (+ index 1)
+                                 (str acc (storefront-cart-row-html row (storefront-product-price conn (get row "sku"))))))))
 
 (defn storefront-cart-pay-form [rows]
   (if (or (nil? rows) (= (count rows) 0))
     ""
     "<form method=\"POST\" action=\"/pay\"><button type=\"submit\">결제</button></form>"))
 
-(defn storefront-cart-page [rows]
+(defn storefront-cart-page [conn rows]
   (str "<!doctype html><html><head><meta charset=\"utf-8\">"
        "<title>Cart</title></head><body>"
        (storefront-nav)
        "<h1>Cart</h1>"
        "<table id=\"shop-cart\">"
-       "<thead><tr><th>SKU</th><th>Qty</th></tr></thead>"
-       "<tbody>" (storefront-cart-rows-html rows 0 "") "</tbody></table>"
+       "<thead><tr><th>SKU</th><th>Qty</th><th>Price</th><th>Total</th></tr></thead>"
+       "<tbody>" (storefront-cart-rows-html conn rows 0 "") "</tbody></table>"
        (storefront-cart-pay-form rows)
        "</body></html>"))
 
@@ -161,15 +179,17 @@
 
 (defn storefront-cart-list-handler [req]
   (let [conn (storefront-db)
-        rows (storefront-cart-rows conn)]
+        rows (storefront-cart-rows conn)
+        html (storefront-cart-page conn rows)]
     (mariadb-close conn)
-    (server-html (storefront-cart-page rows))))
+    (server-html html)))
 
 (defn storefront-cart-add-handler [req]
   (let [conn (storefront-db)
-        rows (storefront-cart-add conn (storefront-request-remove-sku req) (storefront-request-qty req))]
+        rows (storefront-cart-add conn (storefront-request-remove-sku req) (storefront-request-qty req))
+        html (storefront-cart-page conn rows)]
     (mariadb-close conn)
-    (server-html (storefront-cart-page rows))))
+    (server-html html)))
 
 (defn storefront-request-remove-sku [req]
   (let [raw (server-req-query req "sku")]
@@ -186,9 +206,10 @@
 
 (defn storefront-cart-remove-handler [req]
   (let [conn (storefront-db)
-        rows (storefront-cart-remove conn (storefront-request-remove-sku req))]
+        rows (storefront-cart-remove conn (storefront-request-remove-sku req))
+        html (storefront-cart-page conn rows)]
     (mariadb-close conn)
-    (server-html (storefront-cart-page rows))))
+    (server-html html)))
 
 (defn storefront-before-amp [raw]
   (if (or (nil? raw) (= raw ""))
@@ -228,9 +249,10 @@
 
 (defn storefront-cart-qty-handler [req]
   (let [conn (storefront-db)
-        rows (storefront-cart-set-qty conn (storefront-request-remove-sku req) (storefront-request-qty-n req))]
+        rows (storefront-cart-set-qty conn (storefront-request-remove-sku req) (storefront-request-qty-n req))
+        html (storefront-cart-page conn rows)]
     (mariadb-close conn)
-    (server-html (storefront-cart-page rows))))
+    (server-html html)))
 
 (defn storefront-ensure-orders-table [conn]
   (do
