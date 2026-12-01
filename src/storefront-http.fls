@@ -9,49 +9,63 @@
       raw
       (get parts 0))))
 
-(defn storefront-row-html [row]
+(defn storefront-product-stock [conn id]
+  (if (or (nil? id) (= id ""))
+    nil
+    (let [rows (mariadb-query conn (str "SELECT stock FROM shop_products WHERE id=" id))]
+      (if (or (nil? rows) (= (count rows) 0))
+        nil
+        (get (get rows 0) "stock")))))
+
+(defn storefront-row-html [row stock]
   (str "<tr><td class=\"sku\">"
        (get row "sku")
        "</td><td class=\"name\">"
        (get row "name")
        "</td><td class=\"price\">"
        (storefront-plain-price (get row "price"))
+       "</td><td class=\"stock\">"
+       stock
        "</td></tr>"))
 
-(defn storefront-rows-html [rows index acc]
+(defn storefront-rows-html [conn rows index acc]
   (if (>= index (count rows))
     acc
-    (storefront-rows-html rows (+ index 1)
-                          (str acc (storefront-row-html (get rows index))))))
+    (let [row (get rows index)]
+      (storefront-rows-html conn rows (+ index 1)
+                            (str acc (storefront-row-html row (storefront-product-stock conn (get row "id"))))))))
 
 (defn storefront-nav []
   (str "<nav><a href=\"/\">Shop</a> <a href=\"/cart\">Cart</a> <a href=\"/orders\">Orders</a></nav>"))
 
-(defn storefront-catalog-html []
+(defn storefront-catalog-html [conn]
   (let [path (env-get "FL_SHOP_CATALOG")]
     (if (or (nil? path) (not (file_exists path)))
       (throw "FL_SHOP_CATALOG_REQUIRED")
       (let [raw (file_read path)
             rows (json-parse raw)
-            body (storefront-rows-html rows 0 "")]
+            body (storefront-rows-html conn rows 0 "")]
         (str "<!doctype html><html><head><meta charset=\"utf-8\">"
              "<title>Shop</title></head><body>"
              (storefront-nav)
              "<h1>Shop</h1>"
              "<table id=\"shop-products\">"
-             "<thead><tr><th>SKU</th><th>Name</th><th>Price</th></tr></thead>"
+             "<thead><tr><th>SKU</th><th>Name</th><th>Price</th><th>Stock</th></tr></thead>"
              "<tbody>" body "</tbody></table>"
              "<form method=\"POST\" action=\"/cart/add?sku=SKU-1&qty=1\"><button type=\"submit\">담기</button></form>"
              "</body></html>")))))
-
-(defn storefront-catalog-handler [req]
-  (server-html (storefront-catalog-html)))
 
 (defn storefront-db []
   (let [pw (env-get "AFJ_DB_ROOT_PASSWORD")]
     (if (nil? pw)
       (throw "AFJ_DB_PID_ENV_REQUIRED")
       (mariadb-connect "127.0.0.1" 34095 "root" pw ""))))
+
+(defn storefront-catalog-handler [req]
+  (let [conn (storefront-db)
+        html (storefront-catalog-html conn)]
+    (mariadb-close conn)
+    (server-html html)))
 
 (defn storefront-cart-remove-form [row]
   (str "<form method=\"POST\" action=\"/cart/remove?sku=" (get row "sku") "\"><button type=\"submit\">삭제</button></form>"))
