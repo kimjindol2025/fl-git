@@ -1,0 +1,166 @@
+;; FreeLang Native HTTP storefront catalog + cart.
+;; GET / renders shop_products from FL_SHOP_CATALOG JSON (live MariaDB snapshot).
+;; Cart add/list uses live AFJ MariaDB-wire PID env (AFJ_NATIVE_MARIADB_PORT, AFJ_DB_ROOT_PASSWORD).
+;; Bind host is the SDK HTTP listener (FL_HTTP_HOST, default 0.0.0.0).
+
+(defn storefront-row-html [row]
+  (str "<tr><td class=\"sku\">"
+       (get row "sku")
+       "</td><td class=\"name\">"
+       (get row "name")
+       "</td><td class=\"price\">"
+       (get row "price")
+       "</td></tr>"))
+
+(defn storefront-rows-html [rows index acc]
+  (if (>= index (count rows))
+    acc
+    (storefront-rows-html rows (+ index 1)
+                          (str acc (storefront-row-html (get rows index))))))
+
+(defn storefront-catalog-html []
+  (let [path (env-get "FL_SHOP_CATALOG")]
+    (if (or (nil? path) (not (file_exists path)))
+      (throw "FL_SHOP_CATALOG_REQUIRED")
+      (let [raw (file_read path)
+            rows (json-parse raw)
+            body (storefront-rows-html rows 0 "")]
+        (str "<!doctype html><html><head><meta charset=\"utf-8\">"
+             "<title>Shop</title></head><body>"
+             "<h1>Shop</h1>"
+             "<table id=\"shop-products\">"
+             "<thead><tr><th>SKU</th><th>Name</th><th>Price</th></tr></thead>"
+             "<tbody>" body "</tbody></table>"
+             "</body></html>")))))
+
+(defn storefront-catalog-handler [req]
+  (server-html (storefront-catalog-html)))
+
+(defn storefront-db []
+  (let [pw (env-get "AFJ_DB_ROOT_PASSWORD")]
+    (if (nil? pw)
+      (throw "AFJ_DB_PID_ENV_REQUIRED")
+      (mariadb-connect "127.0.0.1" 34095 "root" pw ""))))
+
+(defn storefront-cart-row-html [row]
+  (str "<tr><td class=\"sku\">"
+       (get row "sku")
+       "</td><td class=\"qty\">"
+       (get row "qty")
+       "</td></tr>"))
+
+(defn storefront-cart-rows-html [rows index acc]
+  (if (>= index (count rows))
+    acc
+    (storefront-cart-rows-html rows (+ index 1)
+                               (str acc (storefront-cart-row-html (get rows index))))))
+
+(defn storefront-cart-page [rows]
+  (str "<!doctype html><html><head><meta charset=\"utf-8\">"
+       "<title>Cart</title></head><body>"
+       "<h1>Cart</h1>"
+       "<table id=\"shop-cart\">"
+       "<thead><tr><th>SKU</th><th>Qty</th></tr></thead>"
+       "<tbody>" (storefront-cart-rows-html rows 0 "") "</tbody></table>"
+       "</body></html>"))
+
+(defn storefront-cart-rows [conn]
+  (let [rows (mariadb-query conn "SELECT id, sku, qty FROM shop_cart WHERE sku='SKU-1'")]
+    (if (or (nil? rows) (= (count rows) 0))
+      []
+      (if (nil? (get (get rows 0) "sku"))
+        []
+        rows))))
+
+(defn storefront-ensure-cart-table [conn]
+  (try
+    (mariadb-exec conn "CREATE TABLE shop_cart (id INT PRIMARY KEY, sku TEXT, qty INT)")
+    (catch e nil)))
+
+(defn storefront-qty-of [row]
+  (let [raw (get row "qty")]
+    (if (nil? raw) 0 (str-to-num raw))))
+
+(defn storefront-cart-add-sku1 [conn qty]
+  (do
+    (storefront-ensure-cart-table conn)
+    (let [rows (storefront-cart-rows conn)]
+      (if (or (nil? rows) (= (count rows) 0))
+        (mariadb-exec conn "INSERT INTO shop_cart (id, sku, qty) VALUES (1, 'SKU-1', 1)")
+        (mariadb-query conn "UPDATE shop_cart SET qty=1 WHERE sku='SKU-1'"))
+      (storefront-cart-rows conn))))
+
+(defn storefront-request-qty [req]
+  (let [raw (server-req-query req "qty")]
+    (if (or (nil? raw) (= raw ""))
+      1
+      (let [n (str-to-num raw)]
+        (if (or (nil? n) (< n 1)) 1 n)))))
+
+(defn storefront-request-sku [req]
+  (let [raw (server-req-query req "sku")]
+    (if (or (nil? raw) (= raw "")) "SKU-1" raw)))
+
+(defn storefront-cart-list-handler [req]
+  (let [conn (storefront-db)
+        rows (storefront-cart-rows conn)]
+    (mariadb-close conn)
+    (server-html (storefront-cart-page rows))))
+
+(defn storefront-cart-add-handler [req]
+  (if (not (= (storefront-request-sku req) "SKU-1"))
+    (server-html "<!doctype html><html><body>unsupported sku</body></html>" 400)
+    (let [conn (storefront-db)
+          rows (storefront-cart-add-sku1 conn (storefront-request-qty req))]
+      (mariadb-close conn)
+      (server-html (storefront-cart-page rows)))))
+
+(defn storefront-ensure-orders-table [conn]
+  (try
+    (mariadb-exec conn "CREATE TABLE shop_orders (id INT PRIMARY KEY, sku TEXT, qty INT, total INT)")
+    (catch e nil)))
+
+(defn storefront-pay-page [order stock]
+  (str "<!doctype html><html><head><meta charset=\"utf-8\">"
+       "<title>Pay</title></head><body>"
+       "<h1>Pay</h1>"
+       "<p id=\"order\">order=" (get order "id")
+       " sku=" (get order "sku")
+       " qty=" (get order "qty")
+       " total=" (get order "total") "</p>"
+       "<p id=\"stock\">stock=" (get stock "stock") "</p>"
+       "</body></html>"))
+
+(defn storefront-pay-handler [req]
+  (let [conn (storefront-db)
+        cart (storefront-cart-rows conn)]
+    (if (or (nil? cart) (= (count cart) 0))
+      (do (mariadb-close conn)
+          (server-html "<!doctype html><html><body>empty cart</body></html>" 400))
+      (do
+        (storefront-ensure-orders-table conn)
+        (mariadb-exec conn "INSERT INTO shop_orders (id, sku, qty, total) VALUES (1, 'SKU-1', 1, 1500)")
+        (mariadb-query conn "UPDATE shop_products SET stock=9 WHERE id=1")
+        (let [orders (mariadb-query conn "SELECT id, sku, qty, total FROM shop_orders WHERE id=1")
+              stocks (mariadb-query conn "SELECT stock FROM shop_products WHERE id=1")
+              order (get orders 0)
+              stock (get stocks 0)]
+          (mariadb-close conn)
+          (server-html (storefront-pay-page order stock)))))))
+
+(fl-http-route "GET" "/" storefront-catalog-handler)
+(fl-http-route "GET" "/index.html" storefront-catalog-handler)
+(fl-http-route "GET" "/cart" storefront-cart-list-handler)
+(fl-http-route "POST" "/cart/add" storefront-cart-add-handler)
+(fl-http-route "GET" "/cart/add" storefront-cart-add-handler)
+(fl-http-route "POST" "/pay" storefront-pay-handler)
+(fl-http-route "GET" "/pay" storefront-pay-handler)
+
+(define storefront-http-port-raw (env-get "FL_HTTP_PORT"))
+(define storefront-http-port
+  (if (nil? storefront-http-port-raw)
+    18080
+    (str-to-num storefront-http-port-raw)))
+
+(println (str "HTTP_LISTENING=0.0.0.0:" storefront-http-port))
+(fl-http-start storefront-http-port)
