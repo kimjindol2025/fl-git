@@ -3,6 +3,24 @@
 ;; Cart add/list uses live AFJ MariaDB-wire PID env (AFJ_NATIVE_MARIADB_PORT, AFJ_DB_ROOT_PASSWORD).
 ;; Bind host is the SDK HTTP listener (FL_HTTP_HOST, default 0.0.0.0).
 
+(defn storefront-db []
+  (let [pw (env-get "AFJ_DB_ROOT_PASSWORD")]
+    (if (nil? pw)
+      (throw "AFJ_DB_PID_ENV_REQUIRED")
+      (mariadb-connect "127.0.0.1" 34095 "root" pw ""))))
+
+(defn storefront-query-failed [rows]
+  (or (nil? rows) (string? rows)))
+
+(defn storefront-query [cell sql]
+  (let [rows (mariadb-query (deref cell) sql)]
+    (if (storefront-query-failed rows)
+      (do
+        (mariadb-close (deref cell))
+        (reset! cell (storefront-db))
+        (mariadb-query (deref cell) sql))
+      rows)))
+
 (defn storefront-plain-price [raw]
   (let [parts (str-split raw "<")]
     (if (or (nil? parts) (= (count parts) 0))
@@ -12,7 +30,7 @@
 (defn storefront-product-stock [conn id]
   (if (or (nil? id) (= id ""))
     nil
-    (let [rows (mariadb-query conn (str "SELECT stock FROM shop_products WHERE id=" id))]
+    (let [rows (storefront-query conn (str "SELECT stock FROM shop_products WHERE id=" id))]
       (if (or (nil? rows) (= (count rows) 0))
         nil
         (get (get rows 0) "stock")))))
@@ -20,7 +38,7 @@
 (defn storefront-product-price [conn sku]
   (if (or (nil? sku) (= sku ""))
     nil
-    (let [rows (mariadb-query conn (str "SELECT price FROM shop_products WHERE sku='" sku "'"))]
+    (let [rows (storefront-query conn (str "SELECT price FROM shop_products WHERE sku='" sku "'"))]
       (if (or (nil? rows) (= (count rows) 0))
         nil
         (get (get rows 0) "price")))))
@@ -28,7 +46,7 @@
 (defn storefront-product-stock-n [conn sku]
   (if (or (nil? sku) (= sku ""))
     nil
-    (let [rows (mariadb-query conn (str "SELECT stock FROM shop_products WHERE sku='" sku "'"))]
+    (let [rows (storefront-query conn (str "SELECT stock FROM shop_products WHERE sku='" sku "'"))]
       (if (or (nil? rows) (= (count rows) 0))
         nil
         (str-to-num (get (get rows 0) "stock"))))))
@@ -70,7 +88,7 @@
                             (str acc (storefront-row-html row (storefront-product-stock conn (get row "id"))))))))
 
 (defn storefront-product-rows-from [conn id acc]
-  (let [rows (mariadb-query conn (str "SELECT id, sku, name, price FROM shop_products WHERE id=" id))]
+  (let [rows (storefront-query conn (str "SELECT id, sku, name, price FROM shop_products WHERE id=" id))]
     (if (or (nil? rows) (= (count rows) 0) (nil? (get (get rows 0) "sku")))
       acc
       (storefront-product-rows-from conn (+ id 1) (concat acc rows)))))
@@ -98,16 +116,10 @@
          "<tbody>" body "</tbody></table>"
          "</body></html>")))
 
-(defn storefront-db []
-  (let [pw (env-get "AFJ_DB_ROOT_PASSWORD")]
-    (if (nil? pw)
-      (throw "AFJ_DB_PID_ENV_REQUIRED")
-      (mariadb-connect "127.0.0.1" 34095 "root" pw ""))))
-
 (defn storefront-catalog-handler [req]
-  (let [conn (storefront-db)
+  (let [conn (atom (storefront-db))
         html (storefront-catalog-html conn)]
-    (mariadb-close conn)
+    (mariadb-close (deref conn))
     (server-html html)))
 
 (defn storefront-cart-remove-form [row]
@@ -175,7 +187,7 @@
        "</body></html>"))
 
 (defn storefront-cart-rows [conn]
-  (let [rows (mariadb-query conn "SELECT id, sku, qty FROM shop_cart WHERE sku='SKU-1'")]
+  (let [rows (storefront-query conn "SELECT id, sku, qty FROM shop_cart WHERE sku='SKU-1'")]
     (if (or (nil? rows) (= (count rows) 0))
       []
       (if (nil? (get (get rows 0) "sku"))
@@ -184,7 +196,7 @@
 
 (defn storefront-ensure-cart-table [conn]
   (try
-    (mariadb-exec conn "CREATE TABLE shop_cart (id INT PRIMARY KEY, sku TEXT, qty INT)")
+    (mariadb-exec (deref conn) "CREATE TABLE shop_cart (id INT PRIMARY KEY, sku TEXT, qty INT)")
     (catch e nil)))
 
 (defn storefront-qty-of [row]
@@ -194,7 +206,7 @@
 (defn storefront-cart-rows-for-sku [conn sku]
   (if (or (nil? sku) (= sku ""))
     []
-    (let [rows (mariadb-query conn (str "SELECT id, sku, qty FROM shop_cart WHERE sku='" sku "'"))]
+    (let [rows (storefront-query conn (str "SELECT id, sku, qty FROM shop_cart WHERE sku='" sku "'"))]
       (if (or (nil? rows) (= (count rows) 0) (nil? (get (get rows 0) "sku")))
         []
         rows))))
@@ -210,11 +222,11 @@
           (let [n (storefront-clamp-qty 1 stock)]
             (if (or (nil? n) (< n 1))
               nil
-              (mariadb-exec conn (str "INSERT INTO shop_cart (id, sku, qty) VALUES (1, '" sku "', " n ")"))))
+              (mariadb-exec (deref conn) (str "INSERT INTO shop_cart (id, sku, qty) VALUES (1, '" sku "', " n ")"))))
           (let [n (storefront-clamp-qty (+ (storefront-qty-of (get rows 0)) qty) stock)]
             (if (or (nil? n) (< n 1))
               nil
-              (mariadb-query conn (str "UPDATE shop_cart SET qty=" n " WHERE sku='" sku "'")))))))
+              (storefront-query conn (str "UPDATE shop_cart SET qty=" n " WHERE sku='" sku "'")))))))
     (storefront-cart-rows conn)))
 
 (defn storefront-request-qty [req]
@@ -229,18 +241,18 @@
     (if (or (nil? raw) (= raw "")) "SKU-1" raw)))
 
 (defn storefront-cart-list-handler [req]
-  (let [conn (storefront-db)
+  (let [conn (atom (storefront-db))
         rows (storefront-cart-rows conn)
         html (storefront-cart-page conn rows)]
-    (mariadb-close conn)
+    (mariadb-close (deref conn))
     (server-html html)))
 
 (defn storefront-cart-add-handler [req]
-  (let [conn (storefront-db)
+  (let [conn (atom (storefront-db))
         sku (storefront-request-remove-sku req)
         qty (storefront-request-qty req)]
     (storefront-cart-add conn sku qty)
-    (mariadb-close conn)
+    (mariadb-close (deref conn))
     (server-header (server-html "" 303) "Location" "/cart")))
 
 (defn storefront-request-remove-sku [req]
@@ -253,14 +265,14 @@
   (do
     (if (or (nil? sku) (= sku ""))
       nil
-      (mariadb-query conn (str "DELETE FROM shop_cart WHERE sku='" sku "'")))
+      (storefront-query conn (str "DELETE FROM shop_cart WHERE sku='" sku "'")))
     (storefront-cart-rows conn)))
 
 (defn storefront-cart-remove-handler [req]
-  (let [conn (storefront-db)
+  (let [conn (atom (storefront-db))
         sku (storefront-request-remove-sku req)]
     (storefront-cart-remove conn sku)
-    (mariadb-close conn)
+    (mariadb-close (deref conn))
     (server-header (server-html "" 303) "Location" "/cart")))
 
 (defn storefront-before-amp [raw]
@@ -296,26 +308,26 @@
     (if (or (nil? sku) (= sku "") (nil? qty))
       nil
       (if (< qty 1)
-        (mariadb-query conn (str "DELETE FROM shop_cart WHERE sku='" sku "'"))
+        (storefront-query conn (str "DELETE FROM shop_cart WHERE sku='" sku "'"))
         (let [stock (storefront-product-stock-n conn sku)]
-          (mariadb-query conn (str "UPDATE shop_cart SET qty=" (storefront-clamp-qty qty stock) " WHERE sku='" sku "'")))))
+          (storefront-query conn (str "UPDATE shop_cart SET qty=" (storefront-clamp-qty qty stock) " WHERE sku='" sku "'")))))
     (storefront-cart-rows conn)))
 
 (defn storefront-cart-qty-handler [req]
-  (let [conn (storefront-db)
+  (let [conn (atom (storefront-db))
         sku (storefront-request-remove-sku req)
         qty (storefront-request-qty-n req)]
     (storefront-cart-set-qty conn sku qty)
-    (mariadb-close conn)
+    (mariadb-close (deref conn))
     (server-header (server-html "" 303) "Location" "/cart")))
 
 (defn storefront-ensure-orders-table [conn]
   (do
     (try
-      (mariadb-exec conn "CREATE TABLE shop_orders (id INT PRIMARY KEY, sku TEXT, qty INT, total INT, status TEXT)")
+      (mariadb-exec (deref conn) "CREATE TABLE shop_orders (id INT PRIMARY KEY, sku TEXT, qty INT, total INT, status TEXT)")
       (catch e nil))
     (try
-      (mariadb-exec conn "ALTER TABLE shop_orders ADD COLUMN status TEXT")
+      (mariadb-exec (deref conn) "ALTER TABLE shop_orders ADD COLUMN status TEXT")
       (catch e nil))))
 
 (defn storefront-pay-page [order stock]
@@ -337,7 +349,7 @@
       (get rows 0))))
 
 (defn storefront-order-by-id [conn id]
-  (storefront-first-sku-row (mariadb-query conn (str "SELECT id, sku, qty, total, status FROM shop_orders WHERE id=" id))))
+  (storefront-first-sku-row (storefront-query conn (str "SELECT id, sku, qty, total, status FROM shop_orders WHERE id=" id))))
 
 (defn storefront-next-unused-id [conn id]
   (if (nil? (storefront-order-by-id conn id))
@@ -355,32 +367,32 @@
         sku (get row "sku")
         qty (storefront-qty-of row)
         total (storefront-line-total (storefront-product-price conn sku) qty)]
-    (mariadb-exec conn (str "INSERT INTO shop_orders (id, sku, qty, total, status) VALUES (" id ", '" sku "', " qty ", " total ", 'paid')"))))
+    (mariadb-exec (deref conn) (str "INSERT INTO shop_orders (id, sku, qty, total, status) VALUES (" id ", '" sku "', " qty ", " total ", 'paid')"))))
 
 (defn storefront-decrease-stock [conn qty]
   (let [cur (str-to-num (storefront-product-stock conn 1))]
     (if (or (nil? cur) (nil? qty))
       nil
-      (mariadb-query conn (str "UPDATE shop_products SET stock=" (- cur qty) " WHERE id=1")))))
+      (storefront-query conn (str "UPDATE shop_products SET stock=" (- cur qty) " WHERE id=1")))))
 
 (defn storefront-paid-order [conn]
   (let [id (storefront-highest-id conn 1 nil)]
     (if (nil? id)
       nil
-      (storefront-first-sku-row (mariadb-query conn (str "SELECT id, sku, qty, total FROM shop_orders WHERE id=" id))))))
+      (storefront-first-sku-row (storefront-query conn (str "SELECT id, sku, qty, total FROM shop_orders WHERE id=" id))))))
 
 (defn storefront-pay-handler [req]
-  (let [conn (storefront-db)
+  (let [conn (atom (storefront-db))
         cart (storefront-cart-rows conn)]
     (if (or (nil? cart) (= (count cart) 0))
-      (do (mariadb-close conn)
+      (do (mariadb-close (deref conn))
           (server-html "<!doctype html><html><body>empty cart</body></html>" 400))
       (do
         (storefront-ensure-orders-table conn)
         (storefront-pay-insert conn cart)
         (storefront-decrease-stock conn (storefront-qty-of (storefront-first-sku-row cart)))
-        (mariadb-query conn (str "DELETE FROM shop_cart WHERE sku='" (get (storefront-first-sku-row cart) "sku") "'"))
-        (mariadb-close conn)
+        (storefront-query conn (str "DELETE FROM shop_cart WHERE sku='" (get (storefront-first-sku-row cart) "sku") "'"))
+        (mariadb-close (deref conn))
         (server-header (server-html "" 303) "Location" "/orders")))))
 
 (defn storefront-order-cancel-form [row]
@@ -420,7 +432,7 @@
        "</body></html>"))
 
 (defn storefront-order-rows-from [conn id acc]
-  (let [rows (mariadb-query conn (str "SELECT id, sku, qty, total, status FROM shop_orders WHERE id=" id))]
+  (let [rows (storefront-query conn (str "SELECT id, sku, qty, total, status FROM shop_orders WHERE id=" id))]
     (if (or (nil? rows) (= (count rows) 0) (nil? (get (get rows 0) "sku")))
       acc
       (storefront-order-rows-from conn (+ id 1) (concat acc rows)))))
@@ -429,9 +441,9 @@
   (storefront-order-rows-from conn 1 []))
 
 (defn storefront-orders-handler [req]
-  (let [conn (storefront-db)
+  (let [conn (atom (storefront-db))
         rows (storefront-order-rows conn)]
-    (mariadb-close conn)
+    (mariadb-close (deref conn))
     (server-html (storefront-orders-page rows))))
 
 (defn storefront-request-order-id [req]
@@ -444,7 +456,7 @@
   (let [cur (str-to-num (storefront-product-stock conn 1))]
     (if (or (nil? cur) (nil? qty))
       nil
-      (mariadb-query conn (str "UPDATE shop_products SET stock=" (+ cur qty) " WHERE id=1")))))
+      (storefront-query conn (str "UPDATE shop_products SET stock=" (+ cur qty) " WHERE id=1")))))
 
 (defn storefront-cancel-order [conn id]
   (do
@@ -454,15 +466,15 @@
         (if (or (nil? row) (= (get row "status") "cancelled"))
           nil
           (do
-            (mariadb-query conn (str "UPDATE shop_orders SET status='cancelled' WHERE id=" id))
+            (storefront-query conn (str "UPDATE shop_orders SET status='cancelled' WHERE id=" id))
             (storefront-restore-stock conn (storefront-qty-of row))))))
     (storefront-order-rows conn)))
 
 (defn storefront-orders-cancel-handler [req]
-  (let [conn (storefront-db)
+  (let [conn (atom (storefront-db))
         id (storefront-request-order-id req)]
     (storefront-cancel-order conn id)
-    (mariadb-close conn)
+    (mariadb-close (deref conn))
     (server-header (server-html "" 303) "Location" "/orders")))
 
 (fl-http-route "GET" "/" storefront-catalog-handler)
