@@ -183,7 +183,7 @@
 (defn storefront-request-qty-raw [req]
   (let [q (server-req-query req "qty")]
     (if (or (nil? q) (= q ""))
-      (storefront-after-qty-eq (get req "body"))
+      (get (server-req-fields req) "qty")
       q)))
 
 (defn storefront-request-qty-n [req]
