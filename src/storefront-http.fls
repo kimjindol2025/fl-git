@@ -63,6 +63,7 @@
        "<table id=\"shop-cart\">"
        "<thead><tr><th>SKU</th><th>Qty</th></tr></thead>"
        "<tbody>" (storefront-cart-rows-html rows 0 "") "</tbody></table>"
+       "<form method=\"POST\" action=\"/pay\"><button type=\"submit\">결제</button></form>"
        "</body></html>"))
 
 (defn storefront-cart-rows [conn]
