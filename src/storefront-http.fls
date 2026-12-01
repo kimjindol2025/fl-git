@@ -53,11 +53,16 @@
       (throw "AFJ_DB_PID_ENV_REQUIRED")
       (mariadb-connect "127.0.0.1" 34095 "root" pw ""))))
 
+(defn storefront-cart-remove-form [row]
+  (str "<form method=\"POST\" action=\"/cart/remove?sku=" (get row "sku") "\"><button type=\"submit\">삭제</button></form>"))
+
 (defn storefront-cart-row-html [row]
   (str "<tr><td class=\"sku\">"
        (get row "sku")
        "</td><td class=\"qty\">"
        (get row "qty")
+       "</td><td class=\"remove\">"
+       (storefront-cart-remove-form row)
        "</td></tr>"))
 
 (defn storefront-cart-rows-html [rows index acc]
@@ -127,6 +132,25 @@
           rows (storefront-cart-add-sku1 conn (storefront-request-qty req))]
       (mariadb-close conn)
       (server-html (storefront-cart-page rows)))))
+
+(defn storefront-request-remove-sku [req]
+  (let [raw (server-req-query req "sku")]
+    (if (or (nil? raw) (= raw ""))
+      nil
+      raw)))
+
+(defn storefront-cart-remove [conn sku]
+  (do
+    (if (or (nil? sku) (= sku ""))
+      nil
+      (mariadb-query conn (str "DELETE FROM shop_cart WHERE sku='" sku "'")))
+    (storefront-cart-rows conn)))
+
+(defn storefront-cart-remove-handler [req]
+  (let [conn (storefront-db)
+        rows (storefront-cart-remove conn (storefront-request-remove-sku req))]
+    (mariadb-close conn)
+    (server-html (storefront-cart-page rows))))
 
 (defn storefront-ensure-orders-table [conn]
   (do
@@ -274,6 +298,8 @@
 (fl-http-route "GET" "/cart" storefront-cart-list-handler)
 (fl-http-route "POST" "/cart/add" storefront-cart-add-handler)
 (fl-http-route "GET" "/cart/add" storefront-cart-add-handler)
+(fl-http-route "POST" "/cart/remove" storefront-cart-remove-handler)
+(fl-http-route "GET" "/cart/remove" storefront-cart-remove-handler)
 (fl-http-route "POST" "/pay" storefront-pay-handler)
 (fl-http-route "GET" "/pay" storefront-pay-handler)
 (fl-http-route "GET" "/orders" storefront-orders-handler)
