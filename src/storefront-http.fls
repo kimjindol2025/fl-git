@@ -46,7 +46,7 @@
 (defn storefront-catalog-add-form [row stock]
   (let [n (str-to-num stock)]
     (if (or (nil? n) (< n 1))
-      ""
+      "<span class=\"sold-out\">품절</span>"
       (str "<form method=\"POST\" action=\"/cart/add?sku=" (get row "sku") "&qty=1\"><button type=\"submit\">담기</button></form>"))))
 
 (defn storefront-row-html [row stock]
