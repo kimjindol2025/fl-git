@@ -53,24 +53,29 @@
       (storefront-rows-html conn rows (+ index 1)
                             (str acc (storefront-row-html row (storefront-product-stock conn (get row "id"))))))))
 
+(defn storefront-product-rows-from [conn id acc]
+  (let [rows (mariadb-query conn (str "SELECT id, sku, name, price FROM shop_products WHERE id=" id))]
+    (if (or (nil? rows) (= (count rows) 0) (nil? (get (get rows 0) "sku")))
+      acc
+      (storefront-product-rows-from conn (+ id 1) (concat acc rows)))))
+
+(defn storefront-product-rows [conn]
+  (storefront-product-rows-from conn 1 []))
+
 (defn storefront-nav []
   (str "<nav><a href=\"/\">Shop</a> <a href=\"/cart\">Cart</a> <a href=\"/orders\">Orders</a></nav>"))
 
 (defn storefront-catalog-html [conn]
-  (let [path (env-get "FL_SHOP_CATALOG")]
-    (if (or (nil? path) (not (file_exists path)))
-      (throw "FL_SHOP_CATALOG_REQUIRED")
-      (let [raw (file_read path)
-            rows (json-parse raw)
-            body (storefront-rows-html conn rows 0 "")]
-        (str "<!doctype html><html><head><meta charset=\"utf-8\">"
-             "<title>Shop</title></head><body>"
-             (storefront-nav)
-             "<h1>Shop</h1>"
-             "<table id=\"shop-products\">"
-             "<thead><tr><th>SKU</th><th>Name</th><th>Price</th><th>Stock</th></tr></thead>"
-             "<tbody>" body "</tbody></table>"
-             "</body></html>")))))
+  (let [rows (storefront-product-rows conn)
+        body (storefront-rows-html conn rows 0 "")]
+    (str "<!doctype html><html><head><meta charset=\"utf-8\">"
+         "<title>Shop</title></head><body>"
+         (storefront-nav)
+         "<h1>Shop</h1>"
+         "<table id=\"shop-products\">"
+         "<thead><tr><th>SKU</th><th>Name</th><th>Price</th><th>Stock</th></tr></thead>"
+         "<tbody>" body "</tbody></table>"
+         "</body></html>")))
 
 (defn storefront-db []
   (let [pw (env-get "AFJ_DB_ROOT_PASSWORD")]
