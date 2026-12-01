@@ -193,8 +193,14 @@
       (let [stock (storefront-product-stock-n conn sku)
             rows (storefront-cart-rows-for-sku conn sku)]
         (if (or (nil? rows) (= (count rows) 0))
-          (mariadb-exec conn (str "INSERT INTO shop_cart (id, sku, qty) VALUES (1, '" sku "', " (storefront-clamp-qty 1 stock) ")"))
-          (mariadb-query conn (str "UPDATE shop_cart SET qty=" (storefront-clamp-qty (+ (storefront-qty-of (get rows 0)) qty) stock) " WHERE sku='" sku "'")))))
+          (let [n (storefront-clamp-qty 1 stock)]
+            (if (or (nil? n) (< n 1))
+              nil
+              (mariadb-exec conn (str "INSERT INTO shop_cart (id, sku, qty) VALUES (1, '" sku "', " n ")"))))
+          (let [n (storefront-clamp-qty (+ (storefront-qty-of (get rows 0)) qty) stock)]
+            (if (or (nil? n) (< n 1))
+              nil
+              (mariadb-query conn (str "UPDATE shop_cart SET qty=" n " WHERE sku='" sku "'")))))))
     (storefront-cart-rows conn)))
 
 (defn storefront-request-qty [req]
