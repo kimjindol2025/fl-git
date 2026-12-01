@@ -71,6 +71,11 @@
     (storefront-cart-rows-html rows (+ index 1)
                                (str acc (storefront-cart-row-html (get rows index))))))
 
+(defn storefront-cart-pay-form [rows]
+  (if (or (nil? rows) (= (count rows) 0))
+    ""
+    "<form method=\"POST\" action=\"/pay\"><button type=\"submit\">결제</button></form>"))
+
 (defn storefront-cart-page [rows]
   (str "<!doctype html><html><head><meta charset=\"utf-8\">"
        "<title>Cart</title></head><body>"
@@ -79,7 +84,7 @@
        "<table id=\"shop-cart\">"
        "<thead><tr><th>SKU</th><th>Qty</th></tr></thead>"
        "<tbody>" (storefront-cart-rows-html rows 0 "") "</tbody></table>"
-       "<form method=\"POST\" action=\"/pay\"><button type=\"submit\">결제</button></form>"
+       (storefront-cart-pay-form rows)
        "</body></html>"))
 
 (defn storefront-cart-rows [conn]
