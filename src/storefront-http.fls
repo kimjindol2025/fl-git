@@ -114,6 +114,7 @@
          (storefront-nav "/")
          "<main id=\"main\"><h1>Shop</h1>"
          "<table id=\"shop-products\">"
+         "<caption>Products</caption>"
          "<thead><tr><th>SKU</th><th>Name</th><th>Price</th><th>Stock</th></tr></thead>"
          "<tbody>" body "</tbody></table>"
          "</main></body></html>")))
@@ -431,6 +432,7 @@
        (storefront-nav "/orders")
        "<main id=\"main\"><h1>Orders</h1>"
        "<table id=\"shop-orders\">"
+       "<caption>Orders</caption>"
        "<thead><tr><th>ID</th><th>SKU</th><th>Qty</th><th>Total</th><th>Status</th></tr></thead>"
        "<tbody>" (storefront-order-rows-html rows 0 "") "</tbody></table>"
        "</main></body></html>"))
