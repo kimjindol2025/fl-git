@@ -219,14 +219,22 @@
        "<form method=\"POST\" action=\"/orders/cancel\"><button type=\"submit\">취소</button></form>"
        "</body></html>"))
 
+(defn storefront-order-rows-from [conn id acc]
+  (let [rows (mariadb-query conn (str "SELECT id, sku, qty, total, status FROM shop_orders WHERE id=" id))]
+    (if (or (nil? rows) (= (count rows) 0) (nil? (get (get rows 0) "sku")))
+      acc
+      (storefront-order-rows-from conn (+ id 1) (concat acc rows)))))
+
 (defn storefront-order-rows [conn]
-  (let [id (storefront-highest-id conn 1 nil)]
-    (if (nil? id)
-      []
-      (let [rows (mariadb-query conn (str "SELECT id, sku, qty, total, status FROM shop_orders WHERE id=" id))]
-        (if (or (nil? rows) (= (count rows) 0) (nil? (get (get rows 0) "sku")))
-          []
-          rows)))))
+  (storefront-order-rows-from conn 1 []))
+
+(defn storefront-last-open-order [rows index last]
+  (if (>= index (count rows))
+    last
+    (let [row (get rows index)]
+      (if (= (get row "status") "cancelled")
+        (storefront-last-open-order rows (+ index 1) last)
+        (storefront-last-open-order rows (+ index 1) row)))))
 
 (defn storefront-orders-handler [req]
   (let [conn (storefront-db)
@@ -236,12 +244,10 @@
 
 (defn storefront-cancel-order [conn]
   (do
-    (let [row (storefront-first-sku-row (storefront-order-rows conn))]
+    (let [row (storefront-last-open-order (storefront-order-rows conn) 0 nil)]
       (if (nil? row)
         nil
-        (if (= (get row "status") "cancelled")
-          nil
-          (mariadb-query conn (str "UPDATE shop_orders SET status='cancelled' WHERE id=" (get row "id"))))))
+        (mariadb-query conn (str "UPDATE shop_orders SET status='cancelled' WHERE id=" (get row "id")))))
     (mariadb-query conn "UPDATE shop_products SET stock=10 WHERE id=1")
     (storefront-order-rows conn)))
 
