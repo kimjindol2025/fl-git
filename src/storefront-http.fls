@@ -98,7 +98,7 @@
 
 (defn storefront-nav-class [href current]
   (if (= href current)
-    " class=\"current\""
+    " class=\"current\" aria-current=\"page\""
     ""))
 
 (defn storefront-nav [current]
