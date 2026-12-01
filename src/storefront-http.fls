@@ -114,6 +114,17 @@
       (storefront-cart-rows-html conn rows (+ index 1)
                                  (str acc (storefront-cart-row-html row (storefront-product-price conn (get row "sku"))))))))
 
+(defn storefront-cart-grand-total [conn rows index acc]
+  (if (>= index (count rows))
+    acc
+    (let [row (get rows index)
+          line (storefront-line-total (storefront-product-price conn (get row "sku")) (get row "qty"))]
+      (storefront-cart-grand-total conn rows (+ index 1)
+                                   (if (nil? line) acc (+ acc line))))))
+
+(defn storefront-cart-grand-html [conn rows]
+  (str "<p id=\"grand-total\" class=\"grand-total\">" (storefront-cart-grand-total conn rows 0 0) "</p>"))
+
 (defn storefront-cart-pay-form [rows]
   (if (or (nil? rows) (= (count rows) 0))
     ""
@@ -127,6 +138,7 @@
        "<table id=\"shop-cart\">"
        "<thead><tr><th>SKU</th><th>Qty</th><th>Price</th><th>Total</th></tr></thead>"
        "<tbody>" (storefront-cart-rows-html conn rows 0 "") "</tbody></table>"
+       (storefront-cart-grand-html conn rows)
        (storefront-cart-pay-form rows)
        "</body></html>"))
 
