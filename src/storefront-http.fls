@@ -258,10 +258,10 @@
 
 (defn storefront-cart-remove-handler [req]
   (let [conn (storefront-db)
-        rows (storefront-cart-remove conn (storefront-request-remove-sku req))
-        html (storefront-cart-page conn rows)]
+        sku (storefront-request-remove-sku req)]
+    (storefront-cart-remove conn sku)
     (mariadb-close conn)
-    (server-html html)))
+    (server-header (server-html "" 303) "Location" "/cart")))
 
 (defn storefront-before-amp [raw]
   (if (or (nil? raw) (= raw ""))
