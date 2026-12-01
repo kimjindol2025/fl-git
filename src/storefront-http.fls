@@ -43,8 +43,11 @@
     nil
     (* (str-to-num price) (str-to-num qty))))
 
-(defn storefront-catalog-add-form [row]
-  (str "<form method=\"POST\" action=\"/cart/add?sku=" (get row "sku") "&qty=1\"><button type=\"submit\">담기</button></form>"))
+(defn storefront-catalog-add-form [row stock]
+  (let [n (str-to-num stock)]
+    (if (or (nil? n) (< n 1))
+      ""
+      (str "<form method=\"POST\" action=\"/cart/add?sku=" (get row "sku") "&qty=1\"><button type=\"submit\">담기</button></form>"))))
 
 (defn storefront-row-html [row stock]
   (str "<tr><td class=\"sku\">"
@@ -56,7 +59,7 @@
        "</td><td class=\"stock\">"
        stock
        "</td><td class=\"add\">"
-       (storefront-catalog-add-form row)
+       (storefront-catalog-add-form row stock)
        "</td></tr>"))
 
 (defn storefront-rows-html [conn rows index acc]
