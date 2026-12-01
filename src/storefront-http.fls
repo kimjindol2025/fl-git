@@ -378,11 +378,8 @@
         (storefront-pay-insert conn cart)
         (storefront-decrease-stock conn (storefront-qty-of (storefront-first-sku-row cart)))
         (mariadb-query conn (str "DELETE FROM shop_cart WHERE sku='" (get (storefront-first-sku-row cart) "sku") "'"))
-        (let [order (storefront-paid-order conn)
-              stocks (mariadb-query conn "SELECT stock FROM shop_products WHERE id=1")
-              stock (get stocks 0)]
-          (mariadb-close conn)
-          (server-html (storefront-pay-page order stock)))))))
+        (mariadb-close conn)
+        (server-header (server-html "" 303) "Location" "/orders")))))
 
 (defn storefront-order-cancel-form [row]
   (if (= (get row "status") "paid")
