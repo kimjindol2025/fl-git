@@ -151,11 +151,17 @@
     ""
     "<form method=\"POST\" action=\"/pay\"><button type=\"submit\">결제</button></form>"))
 
+(defn storefront-cart-empty-html [rows]
+  (if (or (nil? rows) (= (count rows) 0))
+    "<p id=\"cart-empty\">장바구니가 비었습니다</p>"
+    ""))
+
 (defn storefront-cart-page [conn rows]
   (str "<!doctype html><html><head><meta charset=\"utf-8\">"
        "<title>Cart</title></head><body>"
        (storefront-nav)
        "<h1>Cart</h1>"
+       (storefront-cart-empty-html rows)
        "<table id=\"shop-cart\">"
        "<thead><tr><th>SKU</th><th>Qty</th><th>Price</th><th>Total</th></tr></thead>"
        "<tbody>" (storefront-cart-rows-html conn rows 0 "") "</tbody></table>"
