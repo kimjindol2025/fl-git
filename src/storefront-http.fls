@@ -196,6 +196,7 @@
        "<table id=\"shop-orders\">"
        "<thead><tr><th>ID</th><th>SKU</th><th>Qty</th><th>Total</th><th>Status</th></tr></thead>"
        "<tbody>" (storefront-order-rows-html rows 0 "") "</tbody></table>"
+       "<form method=\"POST\" action=\"/orders/cancel\"><button type=\"submit\">취소</button></form>"
        "</body></html>"))
 
 (defn storefront-order-rows [conn]
