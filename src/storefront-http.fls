@@ -223,12 +223,12 @@
 
 (defn storefront-cancel-order [conn]
   (do
-    (let [two (storefront-first-sku-row (mariadb-query conn "SELECT id, sku, qty, total, status FROM shop_orders WHERE id=2"))]
-      (if (nil? two)
-        (mariadb-query conn "UPDATE shop_orders SET status='cancelled' WHERE id=1")
-        (if (= (get two "status") "cancelled")
-          (mariadb-query conn "UPDATE shop_orders SET status='cancelled' WHERE id=1")
-          (mariadb-query conn "UPDATE shop_orders SET status='cancelled' WHERE id=2"))))
+    (let [row (storefront-first-sku-row (storefront-order-rows conn))]
+      (if (nil? row)
+        nil
+        (if (= (get row "status") "cancelled")
+          nil
+          (mariadb-query conn (str "UPDATE shop_orders SET status='cancelled' WHERE id=" (get row "id"))))))
     (mariadb-query conn "UPDATE shop_products SET stock=10 WHERE id=1")
     (storefront-order-rows conn)))
 
