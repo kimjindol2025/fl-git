@@ -141,18 +141,22 @@
       (get rows 0))))
 
 (defn storefront-pay-insert [conn]
-  (let [row (storefront-first-sku-row (mariadb-query conn "SELECT id, sku, qty, total, status FROM shop_orders WHERE id=1"))]
-    (if (nil? row)
+  (let [one (storefront-first-sku-row (mariadb-query conn "SELECT id, sku, qty, total, status FROM shop_orders WHERE id=1"))]
+    (if (nil? one)
       (mariadb-exec conn "INSERT INTO shop_orders (id, sku, qty, total) VALUES (1, 'SKU-1', 1, 1500)")
-      (if (= (get row "status") "cancelled")
-        (mariadb-exec conn "INSERT INTO shop_orders (id, sku, qty, total) VALUES (2, 'SKU-1', 1, 1500)")
-        nil))))
+      (let [two (storefront-first-sku-row (mariadb-query conn "SELECT id, sku, qty, total, status FROM shop_orders WHERE id=2"))]
+        (if (nil? two)
+          (mariadb-exec conn "INSERT INTO shop_orders (id, sku, qty, total) VALUES (2, 'SKU-1', 1, 1500)")
+          (mariadb-exec conn "INSERT INTO shop_orders (id, sku, qty, total) VALUES (3, 'SKU-1', 1, 1500)"))))))
 
 (defn storefront-paid-order [conn]
-  (let [two (storefront-first-sku-row (mariadb-query conn "SELECT id, sku, qty, total FROM shop_orders WHERE id=2"))]
-    (if (nil? two)
-      (storefront-first-sku-row (mariadb-query conn "SELECT id, sku, qty, total FROM shop_orders WHERE id=1"))
-      two)))
+  (let [three (storefront-first-sku-row (mariadb-query conn "SELECT id, sku, qty, total FROM shop_orders WHERE id=3"))]
+    (if (nil? three)
+      (let [two (storefront-first-sku-row (mariadb-query conn "SELECT id, sku, qty, total FROM shop_orders WHERE id=2"))]
+        (if (nil? two)
+          (storefront-first-sku-row (mariadb-query conn "SELECT id, sku, qty, total FROM shop_orders WHERE id=1"))
+          two))
+      three)))
 
 (defn storefront-pay-handler [req]
   (let [conn (storefront-db)
@@ -200,13 +204,16 @@
        "</body></html>"))
 
 (defn storefront-order-rows [conn]
-  (let [two (mariadb-query conn "SELECT id, sku, qty, total, status FROM shop_orders WHERE id=2")]
-    (if (or (nil? two) (= (count two) 0) (nil? (get (get two 0) "sku")))
-      (let [one (mariadb-query conn "SELECT id, sku, qty, total, status FROM shop_orders WHERE id=1")]
-        (if (or (nil? one) (= (count one) 0) (nil? (get (get one 0) "sku")))
-          []
-          one))
-      two)))
+  (let [three (mariadb-query conn "SELECT id, sku, qty, total, status FROM shop_orders WHERE id=3")]
+    (if (or (nil? three) (= (count three) 0) (nil? (get (get three 0) "sku")))
+      (let [two (mariadb-query conn "SELECT id, sku, qty, total, status FROM shop_orders WHERE id=2")]
+        (if (or (nil? two) (= (count two) 0) (nil? (get (get two 0) "sku")))
+          (let [one (mariadb-query conn "SELECT id, sku, qty, total, status FROM shop_orders WHERE id=1")]
+            (if (or (nil? one) (= (count one) 0) (nil? (get (get one 0) "sku")))
+              []
+              one))
+          two))
+      three)))
 
 (defn storefront-orders-handler [req]
   (let [conn (storefront-db)
