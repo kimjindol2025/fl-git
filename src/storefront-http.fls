@@ -400,6 +400,12 @@
       nil
       (str-to-num raw))))
 
+(defn storefront-restore-stock [conn qty]
+  (let [cur (str-to-num (storefront-product-stock conn 1))]
+    (if (or (nil? cur) (nil? qty))
+      nil
+      (mariadb-query conn (str "UPDATE shop_products SET stock=" (+ cur qty) " WHERE id=1")))))
+
 (defn storefront-cancel-order [conn id]
   (do
     (if (nil? id)
@@ -407,8 +413,9 @@
       (let [row (storefront-order-by-id conn id)]
         (if (or (nil? row) (= (get row "status") "cancelled"))
           nil
-          (mariadb-query conn (str "UPDATE shop_orders SET status='cancelled' WHERE id=" id)))))
-    (mariadb-query conn "UPDATE shop_products SET stock=10 WHERE id=1")
+          (do
+            (mariadb-query conn (str "UPDATE shop_orders SET status='cancelled' WHERE id=" id))
+            (storefront-restore-stock conn (storefront-qty-of row))))))
     (storefront-order-rows conn)))
 
 (defn storefront-orders-cancel-handler [req]
