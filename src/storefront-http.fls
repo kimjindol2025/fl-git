@@ -31,6 +31,7 @@
              "<table id=\"shop-products\">"
              "<thead><tr><th>SKU</th><th>Name</th><th>Price</th></tr></thead>"
              "<tbody>" body "</tbody></table>"
+             "<form method=\"POST\" action=\"/cart/add?sku=SKU-1&qty=1\"><button type=\"submit\">담기</button></form>"
              "</body></html>")))))
 
 (defn storefront-catalog-handler [req]
