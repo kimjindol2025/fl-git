@@ -109,6 +109,7 @@
   (let [rows (storefront-product-rows conn)
         body (storefront-rows-html conn rows 0 "")]
     (str "<!doctype html><html><head><meta charset=\"utf-8\">"
+         "<meta name=\"viewport\" content=\"width=device-width\">"
          "<title>Shop</title></head><body>"
          (storefront-nav "/")
          "<main id=\"main\"><h1>Shop</h1>"
@@ -176,6 +177,7 @@
 
 (defn storefront-cart-page [conn rows]
   (str "<!doctype html><html><head><meta charset=\"utf-8\">"
+       "<meta name=\"viewport\" content=\"width=device-width\">"
        "<title>Cart</title></head><body>"
        (storefront-nav "/cart")
        "<main id=\"main\"><h1>Cart</h1>"
@@ -424,6 +426,7 @@
 
 (defn storefront-orders-page [rows]
   (str "<!doctype html><html><head><meta charset=\"utf-8\">"
+       "<meta name=\"viewport\" content=\"width=device-width\">"
        "<title>Orders</title></head><body>"
        (storefront-nav "/orders")
        "<main id=\"main\"><h1>Orders</h1>"
