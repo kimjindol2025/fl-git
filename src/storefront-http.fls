@@ -3,13 +3,19 @@
 ;; Cart add/list uses live AFJ MariaDB-wire PID env (AFJ_NATIVE_MARIADB_PORT, AFJ_DB_ROOT_PASSWORD).
 ;; Bind host is the SDK HTTP listener (FL_HTTP_HOST, default 0.0.0.0).
 
+(defn storefront-plain-price [raw]
+  (let [parts (str-split raw "<")]
+    (if (or (nil? parts) (= (count parts) 0))
+      raw
+      (get parts 0))))
+
 (defn storefront-row-html [row]
   (str "<tr><td class=\"sku\">"
        (get row "sku")
        "</td><td class=\"name\">"
        (get row "name")
        "</td><td class=\"price\">"
-       (get row "price")
+       (storefront-plain-price (get row "price"))
        "</td></tr>"))
 
 (defn storefront-rows-html [rows index acc]
