@@ -56,11 +56,18 @@
 (defn storefront-cart-remove-form [row]
   (str "<form method=\"POST\" action=\"/cart/remove?sku=" (get row "sku") "\"><button type=\"submit\">삭제</button></form>"))
 
+(defn storefront-cart-qty-form [row]
+  (str "<form method=\"POST\" action=\"/cart/qty?sku=" (get row "sku") "\">"
+       "<input name=\"qty\" value=\"" (get row "qty") "\">"
+       "<button type=\"submit\">변경</button></form>"))
+
 (defn storefront-cart-row-html [row]
   (str "<tr><td class=\"sku\">"
        (get row "sku")
        "</td><td class=\"qty\">"
        (get row "qty")
+       "</td><td class=\"qty-edit\">"
+       (storefront-cart-qty-form row)
        "</td><td class=\"remove\">"
        (storefront-cart-remove-form row)
        "</td></tr>"))
@@ -154,6 +161,48 @@
 (defn storefront-cart-remove-handler [req]
   (let [conn (storefront-db)
         rows (storefront-cart-remove conn (storefront-request-remove-sku req))]
+    (mariadb-close conn)
+    (server-html (storefront-cart-page rows))))
+
+(defn storefront-before-amp [raw]
+  (if (or (nil? raw) (= raw ""))
+    raw
+    (let [parts (str-split raw "&")]
+      (if (or (nil? parts) (= (count parts) 0))
+        raw
+        (get parts 0)))))
+
+(defn storefront-after-qty-eq [raw]
+  (if (or (nil? raw) (= raw ""))
+    nil
+    (let [parts (str-split raw "qty=")]
+      (if (or (nil? parts) (< (count parts) 2))
+        nil
+        (storefront-before-amp (get parts 1))))))
+
+(defn storefront-request-qty-raw [req]
+  (let [q (server-req-query req "qty")]
+    (if (or (nil? q) (= q ""))
+      (storefront-after-qty-eq (get req "body"))
+      q)))
+
+(defn storefront-request-qty-n [req]
+  (let [raw (storefront-request-qty-raw req)]
+    (if (or (nil? raw) (= raw ""))
+      nil
+      (let [n (str-to-num raw)]
+        (if (or (nil? n) (< n 1)) nil n)))))
+
+(defn storefront-cart-set-qty [conn sku qty]
+  (do
+    (if (or (nil? sku) (= sku "") (nil? qty))
+      nil
+      (mariadb-query conn (str "UPDATE shop_cart SET qty=" qty " WHERE sku='" sku "'")))
+    (storefront-cart-rows conn)))
+
+(defn storefront-cart-qty-handler [req]
+  (let [conn (storefront-db)
+        rows (storefront-cart-set-qty conn (storefront-request-remove-sku req) (storefront-request-qty-n req))]
     (mariadb-close conn)
     (server-html (storefront-cart-page rows))))
 
@@ -305,6 +354,8 @@
 (fl-http-route "GET" "/cart/add" storefront-cart-add-handler)
 (fl-http-route "POST" "/cart/remove" storefront-cart-remove-handler)
 (fl-http-route "GET" "/cart/remove" storefront-cart-remove-handler)
+(fl-http-route "POST" "/cart/qty" storefront-cart-qty-handler)
+(fl-http-route "GET" "/cart/qty" storefront-cart-qty-handler)
 (fl-http-route "POST" "/pay" storefront-pay-handler)
 (fl-http-route "GET" "/pay" storefront-pay-handler)
 (fl-http-route "GET" "/orders" storefront-orders-handler)
