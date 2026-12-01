@@ -303,10 +303,11 @@
 
 (defn storefront-cart-qty-handler [req]
   (let [conn (storefront-db)
-        rows (storefront-cart-set-qty conn (storefront-request-remove-sku req) (storefront-request-qty-n req))
-        html (storefront-cart-page conn rows)]
+        sku (storefront-request-remove-sku req)
+        qty (storefront-request-qty-n req)]
+    (storefront-cart-set-qty conn sku qty)
     (mariadb-close conn)
-    (server-html html)))
+    (server-header (server-html "" 303) "Location" "/cart")))
 
 (defn storefront-ensure-orders-table [conn]
   (do
